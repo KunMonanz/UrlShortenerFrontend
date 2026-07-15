@@ -497,45 +497,58 @@
     shortenBtn.disabled = true;
     shortenBtn.textContent = 'Shortening…';
 
+    let res;
     try{
-      const res = await fetch(`${base}/api/v1/urls/shorten`, {
+      res = await fetch(`${base}/api/v1/urls/shorten`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url })
       });
-
-      if(res.status === 422){
-        const data = await res.json();
-        const detail = Array.isArray(data.detail) && data.detail[0]
-          ? data.detail[0].msg
-          : 'The URL was not accepted.';
-        showError(`Rejected: ${detail}`);
-        return;
-      }
-
-      if(!res.ok){
-        showError(`Server returned ${res.status}. Check that the API is running at ${base}.`);
-        return;
-      }
-
-      const data = await res.json();
-      plateCode.textContent = data.short_code;
-      longUrlDisplay.textContent = data.long_url;
-      openLink.href = shortUrlFor(data.short_code);
-      result.classList.add('show');
-
-      const entries = loadLog();
-      entries.unshift({ short_code: data.short_code, long_url: data.long_url });
-      saveLog(entries);
-      renderLog();
-
-      longUrlInput.value = '';
     }catch(err){
-      showError(`Couldn't reach ${base}. Check that the server is running and CORS is enabled.`);
-    }finally{
+      showError('Could not reach the server. Check the API base and your connection.');
       shortenBtn.disabled = false;
       shortenBtn.textContent = 'Shorten';
+      return;
     }
+
+    if(!res.ok){
+      let friendly = 'Something went wrong shortening that URL. Try again.';
+      if(res.status === 422){
+        friendly = 'That URL was not accepted. Check the format and try again.';
+      }else if(res.status === 404){
+        friendly = 'That endpoint could not be found. Check the API base.';
+      }else if(res.status >= 500){
+        friendly = 'The server ran into a problem. Try again in a moment.';
+      }
+      showError(friendly);
+      shortenBtn.disabled = false;
+      shortenBtn.textContent = 'Shorten';
+      return;
+    }
+
+    let data;
+    try{
+      data = await res.json();
+    }catch(err){
+      showError('The server sent back something unexpected. Try again.');
+      shortenBtn.disabled = false;
+      shortenBtn.textContent = 'Shorten';
+      return;
+    }
+
+    plateCode.textContent = data.short_code;
+    longUrlDisplay.textContent = data.long_url;
+    openLink.href = shortUrlFor(data.short_code);
+    result.classList.add('show');
+
+    const entries = loadLog();
+    entries.unshift({ short_code: data.short_code, long_url: data.long_url });
+    saveLog(entries);
+    renderLog();
+
+    longUrlInput.value = '';
+    shortenBtn.disabled = false;
+    shortenBtn.textContent = 'Shorten';
   }
 
   copyBtn.addEventListener('click', async () => {
